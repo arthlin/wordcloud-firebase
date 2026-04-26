@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>即時文字雲</title>
+  <script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 100vw; height: 100vh;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      font-family: 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+      color: #fff;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 頂部工具列 */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: rgba(0,0,0,0.35);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .header-left { display: flex; align-items: center; gap: 12px; }
+
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .badge {
+      background: rgba(167,139,250,0.2);
+      border: 1px solid rgba(167,139,250,0.4);
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-size: 0.78rem;
+      color: #c4b5fd;
+    }
+
+    .live-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #34d399;
+      animation: pulse 1.5s infinite;
+      display: inline-block;
+      margin-right: 4px;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(1.4); }
+    }
+
+    .header-right { display: flex; align-items: center; gap: 10px; }
+
+    .stat {
+      font-size: 0.85rem;
+      color: rgba(255,255,255,0.6);
+    }
+    .stat span { color: #a78bfa; font-weight: 700; }
+
+    button.action {
+      padding: 6px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.8);
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    button.action:hover { background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.4); }
+
+    button.danger {
+      border-color: rgba(252, 165, 165, 0.4);
+      color: #fca5a5;
+    }
+    button.danger:hover { background: rgba(252,165,165,0.15); }
+
+    /* Canvas 容器 */
+    #canvas-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    canvas { display: block; }
+
+    /* 空狀態 */
+    #empty-state {
+      position: absolute;
+      text-align: center;
+      pointer-events: none;
+    }
+    #empty-state .big { font-size: 64px; margin-bottom: 12px; }
+    #empty-state p { color: rgba(255,255,255,0.4); font-size: 1rem; }
+
+    /* 底部熱門條 */
+    footer {
+      background: rgba(0,0,0,0.35);
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    footer .label {
+      font-size: 0.75rem;
+      color: rgba(255,255,255,0.4);
+      white-space: nowrap;
+    }
+
+    .top-words {
+      display: flex;
+      gap: 8px;
+      flex-wrap: nowrap;
+      overflow: hidden;
+    }
+
+    .top-pill {
+      background: rgba(167,139,250,0.18);
+      border: 1px solid rgba(167,139,250,0.35);
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-size: 0.78rem;
+      color: #c4b5fd;
+      white-space: nowrap;
+    }
+    .top-pill em { font-style: normal; color: rgba(255,255,255,0.45); margin-left: 4px; }
+
+    a.goto-input {
+      margin-left: auto;
+      font-size: 0.82rem;
+      color: rgba(255,255,255,0.45);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    a.goto-input:hover { color: #a78bfa; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-left">
+      <span class="live-dot"></span>
+      <h1>即時文字雲</h1>
+      <span class="badge" id="liveLabel">LIVE</span>
+    </div>
+    <div class="header-right">
+      <span class="stat">共 <span id="totalCount">0</span> 筆</span>
+      <button class="action" onclick="location.reload()">🔄 重整</button>
+      <button class="action danger" onclick="clearAll()">🗑 清除全部</button>
+    </div>
+  </header>
+
+  <div id="canvas-wrap">
+    <canvas id="wc"></canvas>
+    <div id="empty-state">
+      <div class="big">☁️</div>
+      <p>等待大家輸入關鍵字…</p>
+    </div>
+  </div>
+
+  <footer>
+    <span class="label">🔥 熱門：</span>
+    <div class="top-words" id="topWords"></div>
+    <a class="goto-input" href="index.html">✏️ 輸入頁面 →</a>
+  </footer>
+
+  <script type="module">
+    import { initializeApp }
+      from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+    import { getFirestore, collection, onSnapshot, getDocs, deleteDoc, doc }
+      from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+
+    const firebaseConfig = {
+      apiKey:            "AIzaSyD30cV4rdx1Ys4J4eGnznPieUUhOhWhHrQ",
+      authDomain:        "teachstudy-b8b64.firebaseapp.com",
+      projectId:         "teachstudy-b8b64",
+      storageBucket:     "teachstudy-b8b64.firebasestorage.app",
+      messagingSenderId: "195283799004",
+      appId:             "1:195283799004:web:b212e67d4e30ac95dddd19"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db  = getFirestore(app);
+    const col = collection(db, 'wordcloud_words');
+
+    // Canvas 大小跟隨視窗
+    const canvas = document.getElementById('wc');
+    const wrap   = document.getElementById('canvas-wrap');
+
+    function resizeCanvas() {
+      canvas.width  = wrap.clientWidth;
+      canvas.height = wrap.clientHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', () => { resizeCanvas(); renderCloud(lastWords); });
+
+    // 顏色池
+    const COLORS = [
+      '#a78bfa','#60a5fa','#34d399','#fbbf24',
+      '#f472b6','#38bdf8','#fb923c','#c084fc'
+    ];
+
+    let lastWords = {};
+    let renderTimer = null;
+
+    // 即時監聽
+    onSnapshot(col, snap => {
+      const freq = {};
+      snap.forEach(d => {
+        const w = (d.data().word || '').trim();
+        if (w) freq[w] = (freq[w] || 0) + 1;
+      });
+
+      document.getElementById('totalCount').textContent = snap.size;
+      lastWords = freq;
+
+      // debounce，避免短時間內多次 render
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(() => renderCloud(freq), 300);
+      updateTopWords(freq);
+    });
+
+    function renderCloud(freq) {
+      const entries = Object.entries(freq);
+      const empty = document.getElementById('empty-state');
+
+      if (entries.length === 0) {
+        empty.style.display = 'block';
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      empty.style.display = 'none';
+
+      // 頻率 → 字體大小（30px ~ 160px）
+      const maxFreq = Math.max(...entries.map(e => e[1]));
+      const minFreq = Math.min(...entries.map(e => e[1]));
+      const scale = maxFreq === minFreq ? 1 : (maxFreq - minFreq);
+
+      const list = entries.map(([word, count]) => {
+        const size = Math.round(30 + ((count - minFreq) / scale) * 130);
+        return [word, size];
+      });
+
+      WordCloud(canvas, {
+        list,
+        gridSize: Math.round(16 * canvas.width / 1024),
+        weightFactor: 1,
+        fontFamily: "'Microsoft JhengHei', 'PingFang TC', 'Segoe UI', sans-serif",
+        color: () => COLORS[Math.floor(Math.random() * COLORS.length)],
+        rotateRatio: 0.3,
+        rotationSteps: 2,
+        backgroundColor: 'transparent',
+        shuffle: true,
+        drawOutOfBound: false,
+      });
+    }
+
+    function updateTopWords(freq) {
+      const top5 = Object.entries(freq)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5);
+
+      const container = document.getElementById('topWords');
+      container.innerHTML = top5.map(([w, c]) =>
+        `<span class="top-pill">${w}<em>×${c}</em></span>`
+      ).join('');
+    }
+
+    // 清除全部（老師用）
+    window.clearAll = async () => {
+      if (!confirm('確定要清除所有關鍵字嗎？此操作無法復原。')) return;
+      const snap = await getDocs(col);
+      const dels = snap.docs.map(d => deleteDoc(doc(db, 'wordcloud_words', d.id)));
+      await Promise.all(dels);
+    };
+  </script>
+</body>
+</html>
