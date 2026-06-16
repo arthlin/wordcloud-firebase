@@ -8,6 +8,11 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    // 遠端來賓通知系統
+    match /guests/{document} {
+      allow read, write: if true;
+    }
+
     // 其他集合預設禁止存取
     match /{document=**} {
       allow read, write: if false;
